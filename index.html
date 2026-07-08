@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sphere Skirmish</title>
+<style>
+  :root{
+    --bg-void: #05070d;
+    --bg-grid: #0d1220;
+    --blue-core: #3fa9ff;
+    --blue-glow: #8fd3ff;
+    --red-core: #ff4d5e;
+    --red-glow: #ffb0ac;
+    --ink: #e8ecf5;
+    --dim: #6b7590;
+    --accent: #ffd166;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: var(--bg-void);
+    font-family: 'Courier New', monospace;
+    color: var(--ink);
+    overflow:hidden;
+  }
+  #wrap{
+    position:relative;
+    width:100%;
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+  }
+  #hud{
+    position:absolute;
+    top:0; left:0; right:0;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    padding: 18px 28px;
+    z-index:5;
+    pointer-events:none;
+    font-size:14px;
+    letter-spacing:0.08em;
+  }
+  .title-block{
+    text-transform:uppercase;
+    font-weight:bold;
+    font-size:20px;
+    letter-spacing:0.15em;
+    color:var(--ink);
+    text-shadow: 0 0 12px rgba(255,255,255,0.15);
+  }
+  .title-block span{
+    display:block;
+    font-size:10px;
+    letter-spacing:0.3em;
+    color:var(--dim);
+    font-weight:normal;
+    margin-top:2px;
+  }
+  .scores{
+    display:flex;
+    gap:24px;
+    text-align:right;
+  }
+  .score-item{
+    min-width:70px;
+  }
+  .score-num{
+    font-size:26px;
+    font-weight:bold;
+    line-height:1;
+  }
+  .score-label{
+    font-size:9px;
+    letter-spacing:0.25em;
+    color:var(--dim);
+    margin-top:4px;
+  }
+  .score-item.blue .score-num{ color: var(--blue-glow); text-shadow:0 0 10px var(--blue-core);}
+  .score-item.red .score-num{ color: var(--red-glow); text-shadow:0 0 10px var(--red-core);}
+
+  #arena-container{
+    position:relative;
+    border:1px solid #232a3d;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.02), 0 30px 80px rgba(0,0,0,0.6), inset 0 0 120px rgba(63,169,255,0.03);
+    background:
+      radial-gradient(ellipse at 50% 50%, #0b1020 0%, var(--bg-void) 75%);
+  }
+  canvas{ display:block; }
+
+  #overlay{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    flex-direction:column;
+    background: rgba(5,7,13,0.88);
+    z-index:10;
+    text-align:center;
+    gap:18px;
+  }
+  #overlay.hidden{ display:none; }
+  #overlay h1{
+    font-size:15px;
+    letter-spacing:0.35em;
+    text-transform:uppercase;
+    color:var(--dim);
+    margin:0;
+    font-weight:normal;
+  }
+  #overlay .big{
+    font-size:42px;
+    font-weight:bold;
+    letter-spacing:0.05em;
+    margin:0;
+  }
+  #overlay .big.blue{ color:var(--blue-glow); text-shadow:0 0 24px var(--blue-core); }
+  #overlay .big.red{ color:var(--red-glow); text-shadow:0 0 24px var(--red-core); }
+  #overlay .sub{
+    font-size:12px;
+    color:var(--dim);
+    max-width:420px;
+    line-height:1.6;
+    letter-spacing:0.03em;
+  }
+  button{
+    font-family:inherit;
+    background: transparent;
+    border:1px solid var(--dim);
+    color:var(--ink);
+    padding:10px 26px;
+    font-size:12px;
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    cursor:pointer;
+    transition: all 0.15s ease;
+    margin-top:6px;
+  }
+  button:hover{
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 16px rgba(255,209,102,0.25);
+  }
+  #legend{
+    position:absolute;
+    bottom:0; left:0; right:0;
+    display:flex;
+    justify-content:center;
+    gap:28px;
+    padding:14px;
+    z-index:5;
+    font-size:9.5px;
+    letter-spacing:0.1em;
+    color:var(--dim);
+    pointer-events:none;
+  }
+  #legend b{ color:var(--ink); font-weight:normal; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="title-block">Sphere Skirmish
+      <span>merge · collide · consume</span>
+    </div>
+    <div class="scores">
+      <div class="score-item blue">
+        <div class="score-num" id="blueCount">0</div>
+        <div class="score-label">Blue</div>
+      </div>
+      <div class="score-item red">
+        <div class="score-num" id="redCount">0</div>
+        <div class="score-label">Red</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="arena-container">
+    <canvas id="arena"></canvas>
+    <div id="overlay">
+      <h1>Sphere Skirmish</h1>
+      <p class="big" style="color:var(--ink); text-shadow:none;">Two teams. One survivor.</p>
+      <p class="sub">
+        Same colour spheres fuse into one larger mass. Different colours of matching
+        size collide and scatter &mdash; or, if massive enough, burst apart.
+        A larger sphere swallows any smaller rival it touches. Last sphere standing wins.
+      </p>
+      <button id="startBtn">Begin</button>
+    </div>
+  </div>
+
+  <div id="legend">
+    <span><b>same colour</b> → merge</span>
+    <span><b>diff colour, same size</b> → bounce / split</span>
+    <span><b>diff colour, diff size</b> → absorb</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('arena');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('arena-container');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('startBtn');
+  const blueCountEl = document.getElementById('blueCount');
+  const redCountEl = document.getElementById('redCount');
+
+  let W, H;
+  function resize(){
+    const maxW = Math.min(window.innerWidth * 0.94, 980);
+    const maxH = Math.min(window.innerHeight * 0.82, 640);
+    W = canvas.width = maxW;
+    H = canvas.height = maxH;
+  }
+  resize();
+  window.addEventListener('resize', () => { resize(); });
+
+  const TEAMS = {
+    blue: { core: '#3fa9ff', glow: '#8fd3ff', dark:'#0d2a4a' },
+    red:  { core: '#ff4d5e', glow: '#ffb0ac', dark:'#3a0f13' }
+  };
+
+  const BASE_RADIUS = 12;
+  const SPLIT_THRESHOLD = BASE_RADIUS * 2.3; // radius above which a same-size collision causes a split
+  const MIN_RADIUS_AFTER_SPLIT = BASE_RADIUS * 0.8;
+  const SIZE_MATCH_TOLERANCE = 0.16; // fractional radius diff considered "same size"
+
+  let balls = [];
+  let particles = [];
+  let running = false;
+  let idCounter = 0;
+
+  function areaOf(r){ return Math.PI * r * r; }
+  function radiusFromArea(a){ return Math.sqrt(a / Math.PI); }
+
+  function makeBall(x, y, r, team){
+    const speed = 0.6 + Math.random()*0.4;
+    const angle = Math.random()*Math.PI*2;
+    return {
+      id: idCounter++,
+      x, y, r, team,
+      vx: Math.cos(angle)*speed,
+      vy: Math.sin(angle)*speed,
+      wobble: Math.random()*Math.PI*2,
+      flash: 0
+    };
+  }
+
+  function spawnBalls(){
+    balls = [];
+    const perTeam = 7;
+    const teams = ['blue','red'];
+    teams.forEach(team => {
+      let placed = 0;
+      let attempts = 0;
+      while(placed < perTeam && attempts < 2000){
+        attempts++;
+        const r = BASE_RADIUS;
+        const x = r + Math.random()*(W - 2*r);
+        const y = r + Math.random()*(H - 2*r);
+        let ok = true;
+        for(const b of balls){
+          const dx = b.x-x, dy = b.y-y;
+          if(Math.hypot(dx,dy) < b.r + r + 14){ ok = false; break; }
+        }
+        if(ok){
+          balls.push(makeBall(x,y,r,team));
+          placed++;
+        }
+      }
+    });
+  }
+
+  function spawnParticles(x, y, color, count, power){
+    for(let i=0;i<count;i++){
+      const angle = Math.random()*Math.PI*2;
+      const speed = (0.5 + Math.random()*2.2) * power;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle)*speed,
+        vy: Math.sin(angle)*speed,
+        life: 1,
+        decay: 0.02 + Math.random()*0.03,
+        color,
+        size: 1.5 + Math.random()*2.5
+      });
+    }
+  }
+
+  function updateParticles(){
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.life -= p.decay;
+      if(p.life <= 0) particles.splice(i,1);
+    }
+  }
+
+  function drawParticles(){
+    for(const p of particles){
+      ctx.globalAlpha = Math.max(p.life, 0);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function moveBalls(dt){
+    for(const b of balls){
+      b.wobble += 0.02 + Math.random()*0.01;
+      // gentle random drift force
+      const driftAngle = Math.random()*Math.PI*2;
+      const driftForce = 0.035;
+      b.vx += Math.cos(driftAngle)*driftForce*Math.random();
+      b.vy += Math.sin(driftAngle)*driftForce*Math.random();
+
+      // speed cap scaled down a bit for bigger balls (inertia feel)
+      const maxSpeed = 2.6 * (BASE_RADIUS / Math.max(b.r, BASE_RADIUS)) + 0.4;
+      const sp = Math.hypot(b.vx, b.vy);
+      if(sp > maxSpeed){
+        b.vx = b.vx/sp*maxSpeed;
+        b.vy = b.vy/sp*maxSpeed;
+      }
+
+      b.x += b.vx;
+      b.y += b.vy;
+
+      if(b.x - b.r < 0){ b.x = b.r; b.vx *= -1; }
+      if(b.x + b.r > W){ b.x = W - b.r; b.vx *= -1; }
+      if(b.y - b.r < 0){ b.y = b.r; b.vy *= -1; }
+      if(b.y + b.r > H){ b.y = H - b.r; b.vy *= -1; }
+
+      if(b.flash > 0) b.flash -= 0.04;
+    }
+  }
+
+  function handleCollisions(){
+    const toRemove = new Set();
+    const toAdd = [];
+
+    for(let i=0;i<balls.length;i++){
+      if(toRemove.has(balls[i].id)) continue;
+      for(let j=i+1;j<balls.length;j++){
+        if(toRemove.has(balls[j].id)) continue;
+        const a = balls[i], b = balls[j];
+        const dx = b.x-a.x, dy = b.y-a.y;
+        const dist = Math.hypot(dx,dy);
+        if(dist < a.r + b.r && dist > 0){
+
+          if(a.team === b.team){
+            // MERGE
+            const newArea = areaOf(a.r) + areaOf(b.r);
+            const newR = radiusFromArea(newArea);
+            const totalMass = areaOf(a.r) + areaOf(b.r);
+            const nx = (a.x*areaOf(a.r) + b.x*areaOf(b.r)) / totalMass;
+            const ny = (a.y*areaOf(a.r) + b.y*areaOf(b.r)) / totalMass;
+            const nvx = (a.vx*areaOf(a.r) + b.vx*areaOf(b.r)) / totalMass;
+            const nvy = (a.vy*areaOf(a.r) + b.vy*areaOf(b.r)) / totalMass;
+            const merged = makeBall(nx, ny, newR, a.team);
+            merged.vx = nvx; merged.vy = nvy;
+            merged.flash = 1;
+            toRemove.add(a.id); toRemove.add(b.id);
+            toAdd.push(merged);
+            spawnParticles(nx, ny, TEAMS[a.team].glow, 14, 1.2);
+
+          } else {
+            const sizeDiff = Math.abs(a.r - b.r) / Math.max(a.r, b.r);
+
+            if(sizeDiff <= SIZE_MATCH_TOLERANCE){
+              // same size, different team
+              const bigEnough = a.r > SPLIT_THRESHOLD && b.r > SPLIT_THRESHOLD;
+              if(bigEnough){
+                // SPLIT both in half
+                toRemove.add(a.id); toRemove.add(b.id);
+                [a,b].forEach(ball => {
+                  const halfArea = areaOf(ball.r)/2;
+                  const halfR = Math.max(radiusFromArea(halfArea), MIN_RADIUS_AFTER_SPLIT);
+                  for(let k=0;k<2;k++){
+                    const angle = Math.random()*Math.PI*2;
+                    const nx = ball.x + Math.cos(angle)*halfR*0.6;
+                    const ny = ball.y + Math.sin(angle)*halfR*0.6;
+                    const child = makeBall(nx, ny, halfR, ball.team);
+                    child.vx = Math.cos(angle)*2.2 + ball.vx*0.3;
+                    child.vy = Math.sin(angle)*2.2 + ball.vy*0.3;
+                    child.flash = 1;
+                    toAdd.push(child);
+                  }
+                });
+                spawnParticles((a.x+b.x)/2, (a.y+b.y)/2, '#ffd166', 30, 2.2);
+              } else {
+                // SPECTACULAR BOUNCE - elastic-ish collision + visual flash
+                const nxn = dx/dist, nyn = dy/dist;
+                const relVx = b.vx - a.vx, relVy = b.vy - a.vy;
+                const relSpeed = relVx*nxn + relVy*nyn;
+                if(relSpeed < 0){
+                  const impulse = -relSpeed * 1.8;
+                  a.vx -= impulse*nxn*0.9; a.vy -= impulse*nyn*0.9;
+                  b.vx += impulse*nxn*0.9; b.vy += impulse*nyn*0.9;
+                }
+                // separate overlap
+                const overlap = (a.r + b.r - dist) / 2;
+                a.x -= nxn*overlap; a.y -= nyn*overlap;
+                b.x += nxn*overlap; b.y += nyn*overlap;
+                a.flash = 1; b.flash = 1;
+                spawnParticles((a.x+b.x)/2, (a.y+b.y)/2, '#ffffff', 20, 1.8);
+              }
+            } else {
+              // ABSORB - bigger eats smaller
+              const bigger = a.r > b.r ? a : b;
+              const smaller = a.r > b.r ? b : a;
+              const newArea = areaOf(bigger.r) + areaOf(smaller.r)*0.85;
+              bigger.r = radiusFromArea(newArea);
+              bigger.flash = 1;
+              toRemove.add(smaller.id);
+              spawnParticles(smaller.x, smaller.y, TEAMS[bigger.team].glow, 16, 1.4);
+            }
+          }
+        }
+      }
+    }
+
+    if(toRemove.size){
+      balls = balls.filter(b => !toRemove.has(b.id));
+    }
+    if(toAdd.length){
+      balls = balls.concat(toAdd);
+    }
+  }
+
+  function drawBall(b){
+    const t = TEAMS[b.team];
+    const flashBoost = Math.max(b.flash, 0);
+
+    // outer glow
+    const grad = ctx.createRadialGradient(b.x, b.y, b.r*0.1, b.x, b.y, b.r*1.8);
+    grad.addColorStop(0, t.glow);
+    grad.addColorStop(0.5, t.core);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.35 + flashBoost*0.4;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r*1.8, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // core body
+    const bodyGrad = ctx.createRadialGradient(b.x - b.r*0.3, b.y - b.r*0.3, b.r*0.1, b.x, b.y, b.r);
+    bodyGrad.addColorStop(0, flashBoost > 0.3 ? '#ffffff' : t.glow);
+    bodyGrad.addColorStop(0.6, t.core);
+    bodyGrad.addColorStop(1, t.dark);
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI*2);
+    ctx.fill();
+
+    // rim
+    ctx.strokeStyle = t.glow;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawGrid(){
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)';
+    ctx.lineWidth = 1;
+    const step = 40;
+    for(let x=0; x<W; x+=step){
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    }
+    for(let y=0; y<H; y+=step){
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+  }
+
+  function updateHUD(){
+    const blueCount = balls.filter(b=>b.team==='blue').length;
+    const redCount = balls.filter(b=>b.team==='red').length;
+    blueCountEl.textContent = blueCount;
+    redCountEl.textContent = redCount;
+  }
+
+  function checkGameEnd(){
+    if(balls.length <= 1 && running){
+      running = false;
+      const winner = balls[0];
+      showOverlay(winner ? winner.team : null);
+    }
+  }
+
+  function showOverlay(winnerTeam){
+    overlay.classList.remove('hidden');
+    const title = overlay.querySelector('h1');
+    const big = overlay.querySelector('.big');
+    const sub = overlay.querySelector('.sub');
+    if(winnerTeam){
+      title.textContent = 'Skirmish Over';
+      big.textContent = winnerTeam.toUpperCase() + ' WINS';
+      big.className = 'big ' + winnerTeam;
+      sub.textContent = 'One sphere remains, having merged, bounced, split and absorbed its way to victory.';
+    } else {
+      title.textContent = 'Sphere Skirmish';
+      big.textContent = 'Two teams. One survivor.';
+      big.className = 'big';
+      big.style.color = 'var(--ink)';
+      big.style.textShadow = 'none';
+      sub.textContent = 'Same colour spheres fuse into one larger mass. Different colours of matching size collide and scatter — or, if massive enough, burst apart. A larger sphere swallows any smaller rival it touches. Last sphere standing wins.';
+    }
+    startBtn.textContent = winnerTeam ? 'Play Again' : 'Begin';
+  }
+
+  function loop(){
+    if(!running){ return; }
+    ctx.clearRect(0,0,W,H);
+    drawGrid();
+
+    moveBalls();
+    handleCollisions();
+    updateParticles();
+
+    for(const b of balls) drawBall(b);
+    drawParticles();
+
+    updateHUD();
+    checkGameEnd();
+
+    requestAnimationFrame(loop);
+  }
+
+  function startGame(){
+    resize();
+    spawnBalls();
+    particles = [];
+    overlay.classList.add('hidden');
+    running = true;
+    updateHUD();
+    requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener('click', startGame);
+
+})();
+</script>
+</body>
+</html>
