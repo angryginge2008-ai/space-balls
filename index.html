@@ -125,6 +125,28 @@
     line-height:1.6;
     letter-spacing:0.03em;
   }
+  .count-control{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+    margin-top:6px;
+  }
+  .count-control label{
+    font-size:11px;
+    letter-spacing:0.15em;
+    text-transform:uppercase;
+    color:var(--dim);
+  }
+  .count-control label span{
+    color:var(--accent);
+    font-weight:bold;
+  }
+  .count-control input[type="range"]{
+    width:220px;
+    accent-color: var(--accent);
+    cursor:pointer;
+  }
   button{
     font-family:inherit;
     background: transparent;
@@ -187,6 +209,10 @@
         size collide and scatter &mdash; or, if massive enough, burst apart.
         A larger sphere swallows any smaller rival it touches. Last sphere standing wins.
       </p>
+      <div class="count-control">
+        <label for="countSlider">Spheres per team: <span id="countVal">7</span></label>
+        <input type="range" id="countSlider" min="2" max="20" value="7" step="1">
+      </div>
       <button id="startBtn">Begin</button>
     </div>
   </div>
@@ -207,6 +233,14 @@
   const startBtn = document.getElementById('startBtn');
   const blueCountEl = document.getElementById('blueCount');
   const redCountEl = document.getElementById('redCount');
+  const countSlider = document.getElementById('countSlider');
+  const countVal = document.getElementById('countVal');
+
+  let ballsPerTeam = parseInt(countSlider.value, 10);
+  countSlider.addEventListener('input', () => {
+    ballsPerTeam = parseInt(countSlider.value, 10);
+    countVal.textContent = ballsPerTeam;
+  });
 
   let W, H;
   function resize(){
@@ -237,7 +271,7 @@
   function radiusFromArea(a){ return Math.sqrt(a / Math.PI); }
 
   function makeBall(x, y, r, team){
-    const speed = 0.6 + Math.random()*0.4;
+    const speed = 2.6 + Math.random()*1.8;
     const angle = Math.random()*Math.PI*2;
     return {
       id: idCounter++,
@@ -251,7 +285,7 @@
 
   function spawnBalls(){
     balls = [];
-    const perTeam = 7;
+    const perTeam = ballsPerTeam;
     const teams = ['blue','red'];
     teams.forEach(team => {
       let placed = 0;
@@ -318,12 +352,12 @@
       b.wobble += 0.02 + Math.random()*0.01;
       // gentle random drift force
       const driftAngle = Math.random()*Math.PI*2;
-      const driftForce = 0.035;
+      const driftForce = 0.12;
       b.vx += Math.cos(driftAngle)*driftForce*Math.random();
       b.vy += Math.sin(driftAngle)*driftForce*Math.random();
 
       // speed cap scaled down a bit for bigger balls (inertia feel)
-      const maxSpeed = 2.6 * (BASE_RADIUS / Math.max(b.r, BASE_RADIUS)) + 0.4;
+      const maxSpeed = 6.5 * (BASE_RADIUS / Math.max(b.r, BASE_RADIUS)) + 1.2;
       const sp = Math.hypot(b.vx, b.vy);
       if(sp > maxSpeed){
         b.vx = b.vx/sp*maxSpeed;
